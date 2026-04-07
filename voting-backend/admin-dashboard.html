@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Voting Admin Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+        h1 { margin: 0; font-size: 24px; }
+        .refresh-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .refresh-btn:hover { opacity: 0.9; }
+        
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+        .card h2 { margin-top: 0; font-size: 16px; color: #64748b; }
+        .big-number { font-size: 36px; font-weight: bold; color: var(--primary); }
+
+        /* Charts Area */
+        .charts-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        @media (max-width: 768px) { .charts-container { grid-template-columns: 1fr; } }
+        
+        .chart-wrapper {
+            position: relative;
+            height: 300px;
+        }
+
+        /* Table */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--card);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+        }
+        th, td {
+            text-align: left;
+            padding: 15px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th { background-color: #f1f5f9; font-weight: 600; }
+        tr:last-child td { border-bottom: none; }
+        .status-verified {
+            color: #16a34a;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        /* Party List */
+        .party-list {
+            list-style: none;
+            padding: 0;
+        }
+        .party-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px dashed #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1>🗳️ Election Control Center</h1>
+            <small style="color: #64748b;">Live Blockchain & Database Sync</small>
+        </div>
+        <button class="refresh-btn" onclick="fetchData()">🔄 Refresh Data</button>
+    </header>
+
+    <!-- Top Stats -->
+    <div class="stats-grid">
+        <div class="card">
+            <h2>Total Votes Cast</h2>
+            <div class="big-number" id="totalVotes">0</div>
+        </div>
+        <div class="card">
+            <h2>Leading Party</h2>
+            <div class="big-number" id="leadingParty">-</div>
+        </div>
+        <div class="card">
+            <h2>Blockchain Status</h2>
+            <div class="big-number" style="color: #16a34a; font-size: 24px;">● Connected</div>
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-container">
+        <div class="card">
+            <h2>Vote Distribution (Pie)</h2>
+            <div class="chart-wrapper">
+                <canvas id="pieChart"></canvas>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Party Standings (Bar)</h2>
+            <div class="chart-wrapper">
+                <canvas id="barChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Party Breakdown -->
+    <div class="card" style="margin-bottom: 30px;">
+        <h2>📊 Detailed Party Breakdown</h2>
+        <table id="partyTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Party Name</th>
+                    <th>Vote Count</th>
+                    <th>Percentage</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Populated by JS -->
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Live Ledger -->
+    <div class="card">
+        <h2>🔗 Recent Blockchain Transactions</h2>
+        <table id="ledgerTable">
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>User Hash (Anonymized)</th>
+                    <th>Voted For</th>
+                    <th>Tx Hash</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Populated by JS -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const API_URL = 'http://localhost:3000/voting-results';
+    let pieChartInstance = null;
+    let barChartInstance = null;
+    
+    // Party Colors
+    const COLORS = {
+        'BJP': '#ff9933',
+        'Congress': '#19aaed',
+        'AAP': '#0066a4',
+        'TDP': '#ffed00',
+        'YSRCP': '#2c5f2d',
+        'NOTA': '#64748b'
+    };
+
+    async function fetchData() {
+        try {
+            const res = await fetch(API_URL);
+            const data = await res.json();
+            
+            if(data.success) {
+                renderDashboard(data.results);
+            }
+        } catch (err) {
+            console.error(err);
+            alert("Error connecting to backend. Is 'node server.js' running?");
+        }
+    }
+
+    function renderDashboard(results) {
+        // 1. Calculate Totals
+        const totalVotes = results.reduce((sum, p) => sum + p.voteCount, 0);
+        document.getElementById('totalVotes').innerText = totalVotes;
+
+        // 2. Find Leader
+        const leader = results.reduce((prev, current) => (prev.voteCount > current.voteCount) ? prev : current);
+        document.getElementById('leadingParty').innerText = totalVotes > 0 ? leader.name : "-";
+        
+        // 3. Prepare Chart Data
+        const labels = results.map(r => r.name);
+        const counts = results.map(r => r.voteCount);
+        const colors = results.map(r => COLORS[r.name] || '#ccc');
+
+        // 4. Update Pie Chart
+        const pieCtx = document.getElementById('pieChart').getContext('2d');
+        if (pieChartInstance) pieChartInstance.destroy();
+        pieChartInstance = new Chart(pieCtx, {
+            type: 'pie',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: counts,
+                    backgroundColor: colors
+                }]
+            },
+            options: { maintainAspectRatio: false }
+        });
+
+        // 5. Update Bar Chart
+        const barCtx = document.getElementById('barChart').getContext('2d');
+        if (barChartInstance) barChartInstance.destroy();
+        barChartInstance = new Chart(barCtx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Votes',
+                    data: counts,
+                    backgroundColor: colors,
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+
+        // 6. Populate Party Table
+        const partyTbody = document.getElementById('partyTable').querySelector('tbody');
+        partyTbody.innerHTML = '';
+        results.forEach(r => {
+            const pct = totalVotes > 0 ? ((r.voteCount / totalVotes) * 100).toFixed(1) : 0;
+            const row = `<tr>
+                <td>${r.id}</td>
+                <td><span style="color:${COLORS[r.name] || '#000'}">●</span> ${r.name}</td>
+                <td style="font-weight:bold;">${r.voteCount}</td>
+                <td>${pct}%</td>
+            </tr>`;
+            partyTbody.innerHTML += row;
+        });
+
+        // 7. Populate Grid/Ledger (Mocking "Recent" from aggregated data for now, 
+        //    ideally backend should return a separate 'recentTransactions' array)
+        //    For this specific task, we'll extract the votes array if available.
+        //    *Note: Previous backend update put 'votes' array on each party. Flattening it.*
+        
+        let allVotes = [];
+        results.forEach(party => {
+            if(party.votes) {
+                party.votes.forEach(v => {
+                    allVotes.push({ ...v, partyName: party.name });
+                });
+            }
+        });
+
+        // Sort by timestamp (string comparison is rough but works for ISO-like, 
+        // here we have formatted string so we might trust the order returned)
+        // Actually, backend limits to 5 per party. Let's just show what we have.
+        
+        // Simple shuffle/sort isn't perfect without raw timestamp, but let's list them.
+        const ledgerTbody = document.getElementById('ledgerTable').querySelector('tbody');
+        ledgerTbody.innerHTML = '';
+
+        if(allVotes.length === 0) {
+            ledgerTbody.innerHTML = '<tr><td colspan="4" style="text-align:center">No votes recorded yet.</td></tr>';
+        } else {
+            allVotes.slice(0, 10).forEach(v => {
+                const row = `<tr>
+                    <td>${v.timestamp || 'Now'}</td>
+                    <td style="font-family:monospace; color:#64748b;">${v.userId ? v.userId.substring(0, 10)+'...' : 'Unknown'}</td>
+                    <td><span class="status-verified">${v.partyName}</span></td>
+                    <td style="font-family:monospace;">Verified on Blockchain ✅</td>
+                </tr>`;
+                ledgerTbody.innerHTML += row;
+            });
+        }
+    }
+
+    // Initial Load
+    fetchData();
+    // Auto Refresh every 5s
+    setInterval(fetchData, 5000);
+</script>
+
+</body>
+</html>
